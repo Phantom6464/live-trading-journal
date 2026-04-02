@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Trading Journal</title>
+  <script src="https://s3.tradingview.com/tv.js"></script>
+  <style>
+    body {
+      font-family: Arial;
+      background: #0f172a;
+      color: white;
+      padding: 20px;
+    }
+    h1, h2 { color: #38bdf8; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid #1e293b;
+      padding: 8px;
+      text-align: center;
+    }
+    th { background: #1e293b; }
+    tr:hover { background: #1e293b; cursor: pointer; }
+    button {
+      margin: 5px;
+      padding: 8px 12px;
+      background: #38bdf8;
+      border: none;
+      cursor: pointer;
+    }
+    #chart { margin-top: 20px; }
+  </style>
+</head>
+
+<body>
+
+<h1>📈 Trading Journal</h1>
+
+<input type="file" id="csvInput" accept=".csv">
+<button onclick="clearTrades()">Clear All</button>
+
+<h2>📊 Stats</h2>
+<div id="stats"></div>
+
+<h2>📋 Trades</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Symbol</th>
+      <th>Entry</th>
+      <th>Exit</th>
+      <th>Qty</th>
+      <th>PnL</th>
+    </tr>
+  </thead>
+  <tbody id="tableBody"></tbody>
+</table>
+
+<div id="chart"></div>
+
+<script>
+let trades = JSON.parse(localStorage.getItem("trades") || "[]");
+
+document.getElementById("csvInput").addEventListener("change", importCSV);
+
+function importCSV(e) {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+
+  reader.onload = function(event) {
+    const lines = event.target.result.split("\\n").slice(1);
+
+    lines.forEach(line => {
+      const cols = line.split(",");
+      if (cols.length < 5) return;
+
+      const trade = {
+        date: cols[0],
+        symbol: cols[1].toUpperCase(),
+        entry: parseFloat(cols[2]),
+        exit: parseFloat(cols[3]),
+        qty: parseFloat(cols[4])
+      };
+
+      trade.pnl = (trade.exit - trade.entry) * trade.qty;
+      trades.push(trade);
+    });
+
+    save();
+    render();
+  };
+
+  reader.readAsText(file);
+}
+
+function save() {
+  localStorage.setItem("trades", JSON.stringify(trades));
+}
+
+function clearTrades() {
+  if (!confirm("Delete all trades?")) return;
+  trades = [];
+  save();
+  render();
+}
+
+function render() {
+  const tbody = document.getElementById("tableBody");
+  tbody.innerHTML = "";
+
+  let total = 0, wins = 0, losses = 0;
+
+  trades.forEach(t => {
+    total += t.pnl;
+    if (t.pnl > 0) wins++;
+    else if (t.pnl < 0) losses++;
+
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${t.date}</td>
+      <td>${t.symbol}</td>
+      <td>${t.entry}</td>
+      <td>${t.exit}</td>
+      <td>${t.qty}</td>
+      <td style="color:${t.pnl >= 0 ? 'lime' : 'red'}">
+        ${t.pnl.toFixed(2)}
+      </td>
+    `;
+
+    row.onclick = () => loadChart(t.symbol);
+
+    tbody.appendChild(row);
+  });
+
+  const winRate = trades.length
+    ? ((wins / trades.length) * 100).toFixed(1)
+    : 0;
+
+  document.getElementById("stats").innerHTML = `
+    Trades: ${trades.length}<br>
+    Total PnL: $${total.toFixed(2)}<br>
+    Win Rate: ${winRate}%<br>
+    Wins: ${wins} | Losses: ${losses}
+  `;
+}
+
+function loadChart(symbol) {
+  document.getElementById("chart").innerHTML = "";
+
+  new TradingView.widget({
+    container_id: "chart",
+    symbol: symbol,
+    interval: "D",
+    theme: "dark",
+    width: "100%",
+    height: 400
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
